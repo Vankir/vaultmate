@@ -47,6 +47,14 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    # ubuntu-latest moved to JDK 25, which Gradle 8.11.1 cannot run on
+    # ("Unsupported class file major version 69"). Pin a JDK the Android
+    # toolchain supports instead of relying on the runner default.
+    - uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
     - uses: subosito/flutter-action@v2.19.0
       with:
         flutter-version: '3.44.7'
