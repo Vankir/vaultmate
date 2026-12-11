@@ -6,14 +6,18 @@ class PremiumFeatures {
   /// What Premium actually unlocks.
   ///
   /// Free tier is deliberately complete for everyday use: unlimited tasks in
-  /// list and grouped views, plus adding, opening and completing tasks from the
-  /// home-screen widget. Premium adds the calendar planning view and support.
+  /// list and grouped views, adding, opening and completing tasks from the
+  /// home-screen widget, and the calendar-less task flow. Premium adds the AI
+  /// assistant and the calendar planning view — the two things that cost real
+  /// ongoing effort to build and are not "the app works at all".
+  ///
   /// Keep this list in sync with the real gating code - promising
   /// "task synchronization" in an offline app is what users complain about.
   static const List<String> premiumFeaturesList = [
+    'AI assistant: ask your tasks, let it update them (your own API key)',
     'Calendar planning view',
-    'Support the development of VaultMate',
     'Every future premium feature, included',
+    'Support the development of VaultMate',
   ];
 
   /// Check if the user has access to premium features
