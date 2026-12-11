@@ -25,19 +25,34 @@ class SubscriptionManager extends ChangeNotifier {
   final Logger _logger = Logger();
 
   // Product IDs for your subscription tiers
-  static const String monthlySubscriptionId = 'obsi_monthly_premium';
+  //
+  // The monthly plan used to be `obsi_monthly_premium`, a *prepaid* base plan:
+  // the user paid for one month up front and nothing renewed. Google Play does
+  // not allow free trials or offers on prepaid plans, and a prepaid monthly
+  // reads as a one-off purchase at checkout. It was replaced by
+  // `obsi_monthly_auto` (auto-renewing, with a 7-day free trial); the old plan
+  // is INACTIVE in Play but existing buyers must keep their entitlement, so its
+  // id stays in [_entitlementIds] even though it is no longer queried.
+  static const String monthlySubscriptionId = 'obsi_monthly_auto';
+  static const String legacyPrepaidMonthlyId = 'obsi_monthly_premium';
   static const String yearlySubscriptionId = 'obsi_yearly_premium';
   static const String lifetimeSubscriptionId = 'obsi_lifetime_premium';
 
-  // Set of product IDs for all subscription products
+  // Set of product IDs queried from the store and shown on the paywall
   static const Set<String> _productIds = {
     monthlySubscriptionId,
     yearlySubscriptionId,
     lifetimeSubscriptionId,
   };
 
+  // Set of product IDs that grant Premium, including retired ones.
+  static const Set<String> _entitlementIds = {
+    ..._productIds,
+    legacyPrepaidMonthlyId,
+  };
+
   bool _isAvailable = false;
-  List<ProductDetails> _products = [];
+  List<ProductDetails> _allProducts = [];
   List<PurchaseDetails> _purchases = [];
   SubscriptionStatus _subscriptionStatus = SubscriptionStatus.unknown;
   bool _hasActiveSubscription = false;
@@ -47,8 +62,43 @@ class SubscriptionManager extends ChangeNotifier {
   static const bool _debugUnlockPremium =
       kDebugMode; // Automatically true in debug builds
 
+  /// True when a purchase of [productId] (including retired products that
+  /// old customers still hold) grants Premium.
+  static bool isEntitledProductId(String productId) =>
+      _entitlementIds.contains(productId);
+
   bool get isAvailable => _isAvailable;
-  List<ProductDetails> get products => _products;
+
+  /// Google Play returns one [ProductDetails] per base plan *and per offer*, so
+  /// a subscription that has a free trial arrives twice: once for the base plan
+  /// and once for the trial offer. Showing both would put two identical cards
+  /// on the paywall (one of them priced €0), and purchasing `first` would pick
+  /// whichever offer Play happened to list first - usually the one *without*
+  /// the trial.
+  ///
+  /// Collapse them to one entry per product, preferring the offer that starts
+  /// with a free trial. Everything the UI shows and buys goes through here.
+  List<ProductDetails> get products => collapseOffers(_allProducts);
+
+  /// One entry per product id, preferring the offer that starts with a free
+  /// trial. Extracted from [products] so it can be tested without a live store.
+  static List<ProductDetails> collapseOffers(Iterable<ProductDetails> offers) {
+    final byId = <String, ProductDetails>{};
+    for (final product in offers) {
+      final current = byId[product.id];
+      if (current == null ||
+          (!startsWithFreeTrial(current) && startsWithFreeTrial(product))) {
+        byId[product.id] = product;
+      }
+    }
+    return byId.values.toList();
+  }
+
+  /// True when the offer's first pricing phase costs nothing, i.e. the user
+  /// starts with a free trial before the first charge.
+  static bool startsWithFreeTrial(ProductDetails product) =>
+      product.rawPrice == 0 || product.price.trim().toLowerCase() == 'free';
+
   List<PurchaseDetails> get purchases => _purchases;
   SubscriptionStatus get subscriptionStatus => _subscriptionStatus;
   bool get hasActiveSubscription =>
@@ -64,6 +114,7 @@ class SubscriptionManager extends ChangeNotifier {
   String? get recurringEntitlementProof {
     for (final purchase in _purchases) {
       if (purchase.productID == monthlySubscriptionId ||
+          purchase.productID == legacyPrepaidMonthlyId ||
           purchase.productID == yearlySubscriptionId) {
         return purchase.verificationData.localVerificationData;
       }
@@ -111,10 +162,11 @@ class SubscriptionManager extends ChangeNotifier {
         _logger.w('Products not found: ${response.notFoundIDs}');
       }
 
-      _products = response.productDetails;
+      _allProducts = response.productDetails;
       notifyListeners();
 
-      _logger.i('Loaded ${_products.length} products');
+      _logger.i('Loaded ${_allProducts.length} product offers '
+          '(${products.length} distinct products)');
     } catch (e) {
       _logger.e('Failed to load products: $e');
     }
@@ -127,7 +179,7 @@ class SubscriptionManager extends ChangeNotifier {
     }
 
     final ProductDetails? product =
-        _products.where((p) => p.id == productId).firstOrNull;
+        products.where((p) => p.id == productId).firstOrNull;
 
     if (product == null) {
       _logger.w('Product not found: $productId');
@@ -213,7 +265,7 @@ class SubscriptionManager extends ChangeNotifier {
 
     try {
       // Check if the product ID is valid
-      if (!_productIds.contains(purchaseDetails.productID)) {
+      if (!_entitlementIds.contains(purchaseDetails.productID)) {
         _logger.w('Invalid product ID: ${purchaseDetails.productID}');
         return false;
       }
@@ -236,7 +288,7 @@ class SubscriptionManager extends ChangeNotifier {
   }
 
   ProductDetails? getProduct(String productId) {
-    return _products.where((p) => p.id == productId).firstOrNull;
+    return products.where((p) => p.id == productId).firstOrNull;
   }
 
   bool isSubscriptionActive() {

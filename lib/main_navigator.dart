@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:obsi/src/screens/settings/settings_controller.dart';
 import 'package:obsi/src/screens/ai_assistant/ai_assistant.dart';
+import 'package:obsi/src/screens/ai_assistant/ai_premium_lock.dart';
 import 'package:obsi/src/screens/ai_assistant/cubit/ai_assistant_cubit.dart';
 
 import 'package:obsi/src/screens/settings/settings_view.dart';
@@ -52,6 +53,9 @@ class _MainNavigatorState extends State<MainNavigator> {
     setState(() {
       _currentScreen = 2;
     });
+    // The assistant itself is Premium; without it the tab shows the paywall,
+    // so there is nothing to send the message to.
+    if (!_settings.hasActiveSubscription) return;
     // Send message after a short delay to ensure UI is ready
     Future.delayed(const Duration(milliseconds: 100), () {
       _aiAssistantCubit.sendMessage(message);
@@ -81,9 +85,13 @@ class _MainNavigatorState extends State<MainNavigator> {
       InboxTasks(InboxTasksCubit(widget.taskManager, false)),
     ];
 
-    // Only add AI screen if showAITab is enabled
+    // Only add AI screen if showAITab is enabled. The assistant is Premium:
+    // free users get the tab with an upgrade prompt instead of the chat, so
+    // the feature is discoverable without being usable.
     if (_settings.showAITab) {
-      screens.add(AIAssistant(_aiAssistantCubit));
+      screens.add(_settings.hasActiveSubscription
+          ? AIAssistant(_aiAssistantCubit)
+          : AiPremiumLock(settingsController: _settings));
     }
 
     // Only add subscription screen if user doesn't have active subscription

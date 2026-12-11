@@ -178,7 +178,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       'All your tasks, no limit, in list and grouped views',
       'Add, open and complete tasks from the home-screen widget',
       'Recurring tasks, tags, reminders and TaskNotes format',
-      'AI assistant with your own API key',
+      'Works offline on your own vault — no account, no cloud',
     ];
 
     return Card(
