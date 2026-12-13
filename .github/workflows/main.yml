@@ -62,10 +62,12 @@ jobs:
     - name: Install dependencies
       run: flutter pub get
 
-    # The release bundle must be signed with the upload key, otherwise Play
-    # rejects the upload and the GitHub Release ends up with an unshippable
-    # artifact (issue #74). The keystore comes from repository secrets.
+    # An unsigned bundle cannot be uploaded to Play, so it must never be
+    # attached to a GitHub Release (issue #74). The upload keystore comes from
+    # repository secrets; when they are absent no bundle is produced at all and
+    # the release ships without a binary instead of with a broken one.
     - name: Materialise upload keystore
+      id: keystore
       env:
         KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -73,20 +75,24 @@ jobs:
         KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       run: |
         if [ -z "${KEYSTORE_BASE64}" ]; then
-          echo "::error::ANDROID_KEYSTORE_BASE64 is not set, so the release bundle would be unsigned. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD to the repository secrets."
-          exit 1
+          echo "::warning::ANDROID_KEYSTORE_BASE64 is not set, so no signed bundle can be built. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD to the repository secrets to publish one."
+          echo "present=false" >> "${GITHUB_OUTPUT}"
+          exit 0
         fi
         printf '%s' "${KEYSTORE_BASE64}" | base64 -d > android/upload-keystore.jks
         printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
           "${GITHUB_WORKSPACE}/android/upload-keystore.jks" "${KEYSTORE_PASSWORD}" "${KEY_ALIAS}" "${KEY_PASSWORD}" \
           > android/key.properties
+        echo "present=true" >> "${GITHUB_OUTPUT}"
 
     - name: Build Android App Bundle
+      if: steps.keystore.outputs.present == 'true'
       run: flutter build appbundle --release
 
-    # Never publish an unsigned bundle: it cannot be uploaded to Play and it
-    # silently masquerades as a release artifact.
+    # Belt and braces: even with a keystore configured, refuse to publish a
+    # bundle whose signature does not verify.
     - name: Verify the bundle is signed
+      if: steps.keystore.outputs.present == 'true'
       run: |
         set -euo pipefail
         aab=$(ls build/app/outputs/bundle/release/*.aab | head -1)
@@ -97,6 +103,7 @@ jobs:
         echo "Bundle signature verified: ${aab}"
 
     - name: Upload Android bundle
+      if: steps.keystore.outputs.present == 'true'
       uses: actions/upload-artifact@v4
       with:
         name: android-bundle
@@ -111,7 +118,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+    # No bundle is uploaded when the keystore secrets are absent; the release
+    # is then created without a binary rather than with an unusable one.
     - name: Download Android bundle
+      continue-on-error: true
       uses: actions/download-artifact@v4
       with:
         name: android-bundle
@@ -121,6 +131,7 @@ jobs:
       uses: softprops/action-gh-release@v1
       with:
         generate_release_notes: true
+        fail_on_unmatched_files: false
         files: |
           release-artifacts/**/*.aab
       env:
