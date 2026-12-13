@@ -38,10 +38,20 @@ class TaskProcessingResult {
   final List<String> allTags;
   final Object? error;
 
+  /// Timing reported by the worker isolate when the build enables the probe
+  /// (`--dart-define=PERF_TIMING=true`); null otherwise. Aggregate values, so a
+  /// 1500-file vault still yields two numbers instead of 1500 log lines.
+  final int? readMs;
+  final int? parseMs;
+  final int? characters;
+
   TaskProcessingResult({
     required this.tasks,
     required this.allTags,
     this.error,
+    this.readMs,
+    this.parseMs,
+    this.characters,
   });
 }
 
@@ -64,10 +74,32 @@ void _taskWorkerEntry(SendPort mainSendPort) async {
 
         try {
           int fileIndex = 0;
+          final readWatch = Stopwatch();
+          final parseWatch = Stopwatch();
+          int readMicros = 0;
+          int parseMicros = 0;
+          int characters = 0;
           for (final dynamic file in files) {
             try {
-              final iterTasks = await Parser.readTasks(file,
+              // Split the read from the parse: the fix for #78 depends on which
+              // of the two dominates, and Parser.readTasks does both.
+              readWatch
+                ..reset()
+                ..start();
+              final String content = await file.readAsString();
+              readWatch.stop();
+              readMicros += readWatch.elapsedMicroseconds;
+              characters += content.length;
+
+              parseWatch
+                ..reset()
+                ..start();
+              final String filePath = file.path;
+              final iterTasks = Parser.parseTasks(filePath, content,
                   fileNumber: fileIndex, taskFilter: taskFilter);
+              parseWatch.stop();
+              parseMicros += parseWatch.elapsedMicroseconds;
+
               final Set<String> tags = <String>{};
               final filteredTasks =
                   filterAndCollect(iterTasks, todoOnly, forDateOnly, tags);
@@ -86,7 +118,14 @@ void _taskWorkerEntry(SendPort mainSendPort) async {
           }
           //await Future.delayed(Duration(milliseconds: 5000));
           // Signal completion
-          replyPort.send({'type': 'done', 'id': id});
+          replyPort.send({
+            'type': 'done',
+            'id': id,
+            'files': fileIndex,
+            'readMs': readMicros ~/ 1000,
+            'parseMs': parseMicros ~/ 1000,
+            'characters': characters,
+          });
         } catch (e) {
           replyPort.send({'type': 'error', 'id': id, 'error': e});
         }

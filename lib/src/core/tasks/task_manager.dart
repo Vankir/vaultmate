@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
+import 'package:obsi/src/core/perf/perf_timing.dart';
 import 'package:obsi/src/core/storage/storage_interfaces.dart';
 import 'package:obsi/src/core/tasks/parsers/parser.dart';
 import 'package:obsi/src/core/tasks/reccurent_task.dart';
@@ -137,9 +138,11 @@ class TaskManager with ChangeNotifier {
       _path = path;
 
       List<TasksFile> onlyFiles = await storage.getAllFiles(path);
+      final listMs = DateTime.now().difference(startTime).inMilliseconds;
 
       if (onlyFiles.isEmpty) {
         Logger().i("No changes in files.");
+        PerfTiming.log('loadTasks files=0 listMs=$listMs (no changes)');
         return;
       }
 
@@ -175,6 +178,14 @@ class TaskManager with ChangeNotifier {
           _tasks.addAll(result.tasks);
         }
       }
+
+      // Aggregate timing probe (#78): where the vault-load time actually goes.
+      // Dead code unless the build used --dart-define=PERF_TIMING=true.
+      PerfTiming.log('loadTasks files=${onlyFiles.length} '
+          'listMs=$listMs readMs=${result.readMs} parseMs=${result.parseMs} '
+          'chars=${result.characters} tasks=${result.tasks.length} '
+          'error=${result.error != null} '
+          'totalMs=${DateTime.now().difference(startTime).inMilliseconds}');
     } catch (e) {
       lastError = e;
       Logger().e("Error occurred during loading tasks.", error: e);
@@ -206,6 +217,9 @@ class TaskManager with ChangeNotifier {
     final List<Task> tasks = [];
     final Set<String> allTags = <String>{};
     Object? error;
+    int? readMs;
+    int? parseMs;
+    int? characters;
 
     // Listen for batches and completion
     late final StreamSubscription sub;
@@ -223,6 +237,9 @@ class TaskManager with ChangeNotifier {
             tasks.addAll(batchTasks.cast<Task>());
             allTags.addAll(batchTags.cast<String>());
           } else if (type == 'done') {
+            readMs = message['readMs'] as int?;
+            parseMs = message['parseMs'] as int?;
+            characters = message['characters'] as int?;
             completer.complete();
           } else if (type == 'error') {
             error = message['error'];
@@ -259,6 +276,9 @@ class TaskManager with ChangeNotifier {
       tasks: tasks,
       allTags: allTags.toList()..sort(),
       error: error,
+      readMs: readMs,
+      parseMs: parseMs,
+      characters: characters,
     );
   }
 
