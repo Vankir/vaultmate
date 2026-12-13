@@ -71,6 +71,12 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
   /// concurrently with the scan in flight.
   bool _reloadQueued = false;
 
+  /// True once this cubit has shown a list or a message. A later reload must
+  /// not replace it with the spinner: an empty view (nothing scheduled for
+  /// Today) would otherwise be reset to "Loading tasks" on every reload and
+  /// never settle (#71).
+  bool _hasEmittedList = false;
+
   /// Named, so that [close] can detach it. An anonymous listener cannot be
   /// removed and used to keep the cubit (and its task manager listener) alive
   /// for the rest of the process lifetime.
@@ -128,6 +134,7 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
   }
 
   void _updateView(List<Task> tasks) {
+    _hasEmittedList = true;
     if (taskManager.lastError != null) {
       emit(InboxTasksMessage(taskManager.lastError.toString(), []));
       taskManager.lastError = null;
@@ -342,9 +349,9 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
       return;
     }
 
-    // Only blank the screen when there is nothing to show yet; otherwise the
-    // reload keeps the current list visible.
-    if (_tasks.isEmpty) {
+    // Only blank the screen for the first load; a later reload keeps whatever
+    // is already on screen, including an empty list.
+    if (!_hasEmittedList) {
       emit(InboxTasksLoading(vaultDirectory));
     }
     _taskManager.loadTasks(vaultDirectory,

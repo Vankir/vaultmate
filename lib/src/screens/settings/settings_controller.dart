@@ -320,7 +320,7 @@ class SettingsController with ChangeNotifier {
   bool get backgroundMonitoringEnabled => _backgroundMonitoringEnabled;
   String get taskFormatPreference => _taskFormatPreference;
 
-  Future<void> loadSettings() async {
+  Future<void> loadSettings({bool notify = true}) async {
     _themeMode = await _settingsService.themeMode();
     _vaultDirectory = await _settingsService.vaultDirectory();
     _vaultName = await _settingsService.vaultName();
@@ -368,7 +368,12 @@ class SettingsController with ChangeNotifier {
       await updateZeroDate(DateTime.now());
     }
 
-    notifyListeners();
+    // Callers that only need current values (the home-widget handler) pass
+    // notify: false. `getInstance()` returns the shared instance, so notifying
+    // from there re-entered every SettingsController listener — including the
+    // inbox cubits, whose refresh reloads the vault and updates the widget
+    // again (#71).
+    if (notify) notifyListeners();
   }
 
   Future<void> updateRateDialogCounter(int newCounter) async {
