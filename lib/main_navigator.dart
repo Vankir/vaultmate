@@ -28,11 +28,23 @@ class _MainNavigatorState extends State<MainNavigator> {
   List<Widget> screens = [];
   late AIAssistantCubit _aiAssistantCubit;
 
+  // Created once and reused: instantiating them in _updateScreens() left a
+  // fresh pair behind on every settings notification, each registering
+  // SettingsController/TaskManager listeners that were never removed.
+  late InboxTasksCubit _todayCubit;
+  late InboxTasksCubit _inboxCubit;
+  late Widget _todayScreen;
+  late Widget _inboxScreen;
+
   @override
   void initState() {
     super.initState();
     _settings = SettingsController.getInstance();
     _aiAssistantCubit = AIAssistantCubit(widget.taskManager);
+    _todayCubit = InboxTasksCubit(widget.taskManager, true);
+    _inboxCubit = InboxTasksCubit(widget.taskManager, false);
+    _todayScreen = InboxTasks(_todayCubit);
+    _inboxScreen = InboxTasks(_inboxCubit);
     _updateScreens();
     _currentScreen = widget._currentScreen;
 
@@ -43,6 +55,8 @@ class _MainNavigatorState extends State<MainNavigator> {
   @override
   void dispose() {
     _settings.removeListener(_onSettingsChanged);
+    _todayCubit.close();
+    _inboxCubit.close();
     _aiAssistantCubit.close();
     super.dispose();
   }
@@ -81,8 +95,8 @@ class _MainNavigatorState extends State<MainNavigator> {
 
   void _updateScreens() {
     screens = [
-      InboxTasks(InboxTasksCubit(widget.taskManager, true)),
-      InboxTasks(InboxTasksCubit(widget.taskManager, false)),
+      _todayScreen,
+      _inboxScreen,
     ];
 
     // Only add AI screen if showAITab is enabled. The assistant is Premium:
