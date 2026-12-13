@@ -38,26 +38,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (mounted) {
       setState(() {});
 
-      // Update settings controller when subscription changes
+      // Persist the status for display only. No expiry is invented here any
+      // more: Play does not hand the client a reliable renewal date, and the
+      // old "now + 365 days" value kept Premium alive for up to a year after a
+      // monthly plan stopped renewing. Entitlement itself is re-read from Play
+      // on every start (SettingsController.hasActiveSubscription).
       if (_subscriptionManager.hasActiveSubscription) {
         widget.settingsController.updateSubscriptionStatus('active');
-
-        // Check if user has lifetime subscription
-        final hasLifetime = _subscriptionManager.purchases.any((purchase) =>
-            purchase.productID == SubscriptionManager.lifetimeSubscriptionId);
-
-        if (hasLifetime) {
-          // Lifetime subscription never expires - set to far future date
-          widget.settingsController.updateSubscriptionExpiry(
-            DateTime(2099, 12, 31),
-          );
-        } else {
-          // Set expiry to 1 year from now for active subscriptions
-          // In production, get actual expiry from purchase details
-          widget.settingsController.updateSubscriptionExpiry(
-            DateTime.now().add(const Duration(days: 365)),
-          );
-        }
+        widget.settingsController.updateSubscriptionExpiry(null);
       } else {
         widget.settingsController.updateSubscriptionStatus('inactive');
         widget.settingsController.updateSubscriptionExpiry(null);

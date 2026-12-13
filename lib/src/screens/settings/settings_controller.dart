@@ -764,16 +764,38 @@ class SettingsController with ChangeNotifier {
   }
 
   bool get hasActiveSubscription {
-    if (_subscriptionStatus == null || _subscriptionStatus != 'active') {
-      if (Platform.isIOS ||
-          SubscriptionManager.instance.hasActiveSubscription) {
-        return true;
-      }
-      return false;
-    }
-    if (_subscriptionExpiry == null) {
-      return false;
-    }
-    return DateTime.now().isBefore(_subscriptionExpiry!);
+    // iOS: StoreKit is not wired up yet, so premium is not gated there.
+    if (Platform.isIOS) return true;
+
+    final manager = SubscriptionManager.instance;
+    return resolvePremium(
+      playAnswered: manager.subscriptionStatus != SubscriptionStatus.unknown,
+      playActive: manager.hasActiveSubscription,
+      cachedStatus: _subscriptionStatus,
+    );
+  }
+
+  /// Play is the source of truth for entitlement.
+  ///
+  /// The persisted status is only an optimistic hint for the short window
+  /// before Play answers on a cold start. It can never keep Premium alive once
+  /// Play has answered, and it no longer carries a locally invented expiry
+  /// date: a monthly purchase used to be cached as "active until now + 365
+  /// days", which outlived the actual subscription by up to a year.
+  @visibleForTesting
+  static bool resolvePremium({
+    required bool playAnswered,
+    required bool playActive,
+    required String? cachedStatus,
+  }) {
+    // A positive answer from Play always grants Premium (this also carries the
+    // debug-build unlock in SubscriptionManager).
+    if (playActive) return true;
+    // Once Play has answered, a negative answer is final: the cache must not
+    // keep Premium alive.
+    if (playAnswered) return false;
+    // Play has not answered yet: keep the last known state so a paying user
+    // does not get a paywall flash on a cold start.
+    return cachedStatus == 'active';
   }
 }
