@@ -111,5 +111,25 @@ void main() {
 
       await cubit.close();
     });
+    test('a reload does not blank an empty list', () async {
+      var storage = InMemoryTasksFileStorage();
+      await storage.getFile('/notes.md').writeAsString('# just a note\n');
+      var manager = CountingTaskManager(storage);
+      await manager.loadTasks(p.dirname('/notes.md'));
+      var cubit = InboxTasksCubit(manager, false);
+      await Future.delayed(Duration.zero);
+      await Future.delayed(Duration.zero);
+
+      expect(cubit.state, isA<InboxTasksList>());
+      expect((cubit.state as InboxTasksList).tasks, isEmpty);
+
+      cubit.refreshTasks();
+
+      expect(cubit.state, isA<InboxTasksList>(),
+          reason: 'a view with nothing in it must not fall back to the '
+              'spinner on every reload, or it never settles (#71)');
+
+      await cubit.close();
+    });
   });
 }

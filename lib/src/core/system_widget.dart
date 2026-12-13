@@ -65,9 +65,11 @@ class HomeWidgetHandler {
   /// task — otherwise the new task is filtered out everywhere (see #63).
   static Future _saveGlobalTaskFilter() async {
     try {
-      var settings =
-          SettingsController.getInstance(settingsService: SettingsService());
-      await settings.loadSettings();
+      var settings = SettingsController.getInstance(settingsService: SettingsService());
+      // notify: false — this runs from the tasks-changed callback, and
+      // notifying the shared controller here re-entered the inbox cubits'
+      // refresh, which updates the widget again (#71).
+      await settings.loadSettings(notify: false);
       var taskFilter = settings.globalTaskFilter;
       await HomeWidget.saveWidgetData<String>(globalTaskFilterKey, taskFilter);
       Logger().d("HomeWidget: saved global task filter '$taskFilter'");
@@ -80,7 +82,8 @@ class HomeWidgetHandler {
     List<Map<String, dynamic>> resultTask = [];
     var settings =
         SettingsController.getInstance(settingsService: SettingsService());
-    await settings.loadSettings();
+    // notify: false — see _saveGlobalTaskFilter.
+    await settings.loadSettings(notify: false);
 
     TaskManager taskManager = TaskManager(
       ChangedFilesStorage(AndroidTasksFileStorage()),
