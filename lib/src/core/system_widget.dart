@@ -25,7 +25,7 @@ class HomeWidgetHandler {
       }
     } catch (e) {
       Logger().e(e);
-      _saveAndUpdateWidget("error", e.toString());
+      _saveAndUpdateWidget("error", e.toString(), 'ObsiWidgetReceiver');
     }
   }
 
@@ -33,10 +33,23 @@ class HomeWidgetHandler {
     try {
       Logger().i("Updating widget with tasks: ${tasks.length}");
       var jsonTasks = jsonEncode(_tasks2Json(tasks));
-      await _saveAndUpdateWidget("tasks", jsonTasks);
+      await _saveAndUpdateWidget("tasks", jsonTasks, 'ObsiWidgetReceiver');
     } catch (e) {
       Logger().e("Error updating widget: $e");
-      await _saveAndUpdateWidget("error", e.toString());
+      await _saveAndUpdateWidget("error", e.toString(), 'ObsiWidgetReceiver');
+    }
+  }
+
+  static Future<void> updateInboxWidget(List<Task> tasks) async {
+    try {
+      Logger().i("Updating inbox widget with tasks: ${tasks.length}");
+      var jsonTasks = jsonEncode(_tasks2Json(tasks));
+      await _saveAndUpdateWidget(
+          "inbox_tasks", jsonTasks, 'InboxWidgetReceiver');
+    } catch (e) {
+      Logger().e("Error updating inbox widget: $e");
+      await _saveAndUpdateWidget(
+          "inbox_error", e.toString(), 'InboxWidgetReceiver');
     }
   }
 
@@ -44,13 +57,13 @@ class HomeWidgetHandler {
     Logger().i("HomeWidget: requesttasks received");
     var tasks = await _getTodayTasks();
     var jsonTasks = jsonEncode(tasks);
-    _saveAndUpdateWidget("tasks", jsonTasks.toString());
+    _saveAndUpdateWidget("tasks", jsonTasks.toString(), 'ObsiWidgetReceiver');
   }
 
-  static Future _saveAndUpdateWidget(String key, String value) async {
+  static Future _saveAndUpdateWidget(
+      String key, String value, String widgetName) async {
     await HomeWidget.saveWidgetData<String>(key, value);
-    await HomeWidget.updateWidget(
-        name: 'ObsiWidgetReceiver', iOSName: 'HomeWidget');
+    await HomeWidget.updateWidget(name: widgetName, iOSName: 'HomeWidget');
   }
 
   static Future<List<Map<String, dynamic>>?> _getTodayTasks() async {

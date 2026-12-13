@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Circular background -->
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/primary_color" />
+            <size
+                android:width="28dp"
+                android:height="28dp" />
+        </shape>
+    </item>
+
+    <!-- Simple right-arrow icon: moves an Inbox task to Today -->
+    <item
+        android:gravity="center"
+        android:width="18dp"
+        android:height="18dp">
+        <vector
+            android:width="18dp"
+            android:height="18dp"
+            android:viewportWidth="960"
+            android:viewportHeight="960"
+            android:tint="@android:color/white">
+            <path
+                android:fillColor="@android:color/white"
+                android:pathData="M200,440L520,440L520,320L760,480L520,640L520,520L200,520Z"/>
+        </vector>
+    </item>
+</layer-list>

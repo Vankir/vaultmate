@@ -34,6 +34,13 @@
             android:text="Black" />
     </RadioGroup>
 
+    <CheckBox
+        android:id="@+id/widget_transparent_background"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Semi-transparent background" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -301,6 +301,10 @@ class TaskManager with ChangeNotifier {
     return filterTasks(DateTime.now(), false);
   }
 
+  Future<List<Task>> getInboxTasks() async {
+    return filterTasks(DateTime.now(), true);
+  }
+
   Task? getTaskByFileAndOffset(String fileName, int fileOffset) {
     Task? task;
     try {

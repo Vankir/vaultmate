@@ -463,6 +463,42 @@ some text could be here
     });
   });
 
+  group('getInboxTasks', () {
+    test('a task with no due/scheduled date is in Inbox, not Today',
+        () async {
+      var storage = InMemoryTasksFileStorage();
+      await storage
+          .getFile('/test.md')
+          .writeAsString('- [ ] task with no date\n');
+      var manager = TaskManager(storage);
+      await manager.loadTasks(p.dirname('/test.md'));
+
+      var inboxTasks = await manager.getInboxTasks();
+      var todayTasks = await manager.getTodayTasks();
+
+      expect(inboxTasks.map((t) => t.description),
+          contains('task with no date'));
+      expect(todayTasks.map((t) => t.description),
+          isNot(contains('task with no date')));
+    });
+
+    test('a task scheduled for today is in Today, not Inbox', () async {
+      var storage = InMemoryTasksFileStorage();
+      var manager = TaskManager(storage);
+      var task = Task('task scheduled for today', scheduled: DateTime.now());
+      await manager.saveTask(task, filePath: '/test.md');
+      await manager.loadTasks(p.dirname('/test.md'));
+
+      var inboxTasks = await manager.getInboxTasks();
+      var todayTasks = await manager.getTodayTasks();
+
+      expect(todayTasks.map((t) => t.description),
+          contains('task scheduled for today'));
+      expect(inboxTasks.map((t) => t.description),
+          isNot(contains('task scheduled for today')));
+    });
+  });
+
   group('task manager swipe actions', () {
     test('scheduleForTomorrow sets scheduled date to tomorrow and persists',
         () async {

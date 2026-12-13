@@ -116,6 +116,83 @@ data class TaskWrapper(
     }
 
     /**
+     * Finds the task in the file at [filePath]/[fileOffset] and sets its scheduled date
+     * (the ⏳ marker, matching MarkdownTaskMarkers.scheduledDateMarker on the Dart side) to
+     * [date] — replacing any previous scheduled date/time, or appending the marker if absent.
+     * Used by the Inbox widget's "move to today" quick action (spec FR-010–FR-013).
+     * Returns true if the update was successful, false otherwise.
+     */
+    fun updateScheduledDateInFile(date: java.time.LocalDate): Boolean {
+        val TAG = "TaskWrapper"
+        if (filePath.isNullOrEmpty() || fileOffset.isNullOrEmpty()) {
+            android.util.Log.w(TAG, "filePath or fileOffset is null or empty: filePath=$filePath, fileOffset=$fileOffset")
+            return false
+        }
+        try {
+            val file = java.io.File(filePath)
+            if (!file.exists()) {
+                android.util.Log.w(TAG, "File does not exist: $filePath")
+                return false
+            }
+            val content = file.readText()
+            val offset = fileOffset.toIntOrNull() ?: run {
+                android.util.Log.w(TAG, "fileOffset is not a valid integer: $fileOffset")
+                return false
+            }
+            if (offset < 0 || offset >= content.length) {
+                android.util.Log.w(TAG, "Offset out of bounds: $offset (content length: ${content.length})")
+                return false
+            }
+
+            // Match any checkbox state (todo/done/inprogress/cancelled) since an Inbox task
+            // being moved to today isn't necessarily still a plain "- [ ]" task.
+            val checkboxRegex = Regex("- \\[([ xX/-])\\]")
+            val startIdx = content.indexOf('-', offset)
+            if (startIdx == -1) {
+                android.util.Log.w(TAG, "No '-' found after offset $offset in file $filePath")
+                return false
+            }
+            val matcher = checkboxRegex.find(content, startIdx)
+            if (matcher == null) {
+                android.util.Log.w(TAG, "No markdown task checkbox found after offset $offset in file $filePath")
+                return false
+            }
+
+            val before = content.substring(0, matcher.range.first)
+            val lineStart = before.lastIndexOf('\n') + 1
+            val lineEnd = content.indexOf('\n', matcher.range.first)
+            val lineEndFinal = if (lineEnd == -1) content.length else lineEnd
+            val line = content.substring(lineStart, lineEndFinal)
+
+            android.util.Log.d(TAG, "Original line: '$line'")
+            val newLine = updateLineWithScheduledDate(line, date)
+            android.util.Log.d(TAG, "Updated line: '$newLine'")
+
+            val newContent = buildString {
+                append(content.substring(0, lineStart))
+                append(newLine)
+                append(content.substring(lineEndFinal))
+            }
+            file.writeText(newContent)
+            android.util.Log.i(TAG, "Task scheduled date updated in file: $filePath at offset $offset")
+            return true
+        } catch (e: Exception) {
+            android.util.Log.e(TAG, "Exception in updateScheduledDateInFile", e)
+            return false
+        }
+    }
+
+    private fun updateLineWithScheduledDate(line: String, date: java.time.LocalDate): String {
+        val dateStr = date.toString() // yyyy-MM-dd, matches MarkdownTaskMarkers' date format
+        val scheduledRegex = Regex("⏳ \\d{4}-\\d{2}-\\d{2}(\\s\\d{2}:\\d{2})?")
+        return if (scheduledRegex.containsMatchIn(line)) {
+            scheduledRegex.replace(line, "⏳ $dateStr")
+        } else {
+            "${line.trimEnd()} ⏳ $dateStr"
+        }
+    }
+
+    /**
      * If this task is recurring and scheduled, builds the markdown line for its next
      * occurrence (mirroring TaskManager._manageRecurrentTask / RecurrentTask.calculateNextOccurrence
      * on the Dart side). Returns null if the task is not recurring, has no scheduled date,

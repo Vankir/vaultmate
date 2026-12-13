@@ -7,4 +7,5 @@
    android:minWidth="170dp"
    android:minHeight="110dp"
    android:label="Obsi Tasks"
+   android:configure="com.scanworks.obsi.WidgetConfigureActivity"
  />

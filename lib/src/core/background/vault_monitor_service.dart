@@ -234,7 +234,11 @@ Future<void> _updateHomeWidget(
     final todayTasks = await taskManager.getTodayTasks();
     await HomeWidgetHandler.updateWidget(todayTasks);
 
-    logger.i('✓ Home widget updated with ${todayTasks.length} tasks');
+    final inboxTasks = await taskManager.getInboxTasks();
+    await HomeWidgetHandler.updateInboxWidget(inboxTasks);
+
+    logger.i(
+        '✓ Home widget updated with ${todayTasks.length} today tasks, ${inboxTasks.length} inbox tasks');
   } catch (e, stackTrace) {
     logger.e('Error updating home widget', error: e, stackTrace: stackTrace);
   }

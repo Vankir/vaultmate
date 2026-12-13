@@ -183,6 +183,9 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
         _taskManager.getTodayTasks().then((tasks) {
           HomeWidgetHandler.updateWidget(tasks);
         });
+        _taskManager.getInboxTasks().then((tasks) {
+          HomeWidgetHandler.updateInboxWidget(tasks);
+        });
       }
     }
 
