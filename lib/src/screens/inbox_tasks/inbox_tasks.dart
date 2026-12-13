@@ -36,7 +36,8 @@ class InboxTasks extends StatelessWidget with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    _inboxTaskCubit.updateSearchQuery(_searchController.text);
+    // The search field pushes its query through onChanged; emitting state from
+    // build() here caused a rebuild loop on every frame.
     // if (_inboxTaskCubit.today) {
     //   WidgetsBinding.instance.addPostFrameCallback((_) {
     //     MainMessages.showDialogIfNeeded(context);

@@ -57,9 +57,7 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
       : _taskManager = taskManager,
         super(InboxTasksLoading(
             SettingsController.getInstance().vaultDirectory!)) {
-    SettingsController.getInstance().addListener(() {
-      refreshTasks();
-    });
+    SettingsController.getInstance().addListener(_onSettingsChanged);
     if (_taskManager.status == TaskManagerStatus.loaded) {
       tasksChangedListener();
     }
@@ -67,7 +65,29 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
     _taskManager.addListener(tasksChangedListener);
   }
 
+  /// Set when a settings change arrives while a scan is already running:
+  /// the reload is deferred instead of dropped and instead of running
+  /// concurrently with the scan in flight.
+  bool _reloadQueued = false;
+
+  /// Named, so that [close] can detach it. An anonymous listener cannot be
+  /// removed and used to keep the cubit (and its task manager listener) alive
+  /// for the rest of the process lifetime.
+  void _onSettingsChanged() {
+    refreshTasks();
+  }
+
+  @override
+  Future<void> close() {
+    SettingsController.getInstance().removeListener(_onSettingsChanged);
+    _taskManager.removeListener(tasksChangedListener);
+    return super.close();
+  }
+
   void updateSearchQuery(String query) {
+    // Called from build(); emitting an identical state on every frame caused a
+    // rebuild loop and churned allocations.
+    if (query == searchQuery) return;
     searchQuery = query;
     _applySearchFilter();
   }
@@ -175,6 +195,13 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
 
   void tasksChangedListener() {
     Logger().i("Tasks changed listener called");
+    // A reload requested while a scan was running: run it now that the scan is
+    // done. Microtask, so the notification currently being delivered completes
+    // first.
+    if (_reloadQueued) {
+      _reloadQueued = false;
+      Future.microtask(refreshTasks);
+    }
     //register notifications only once, only for today view
     if (today) {
       _scheduleNotifications(_taskManager.tasks);
@@ -297,13 +324,25 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
     taskManager.storage = TasksFileStorage.getInstance();
     var vaultDirectory = settings.vaultDirectory;
 
-    if (vaultDirectory != null) {
-      emit(InboxTasksLoading(vaultDirectory));
-      //Future.delayed(const Duration(seconds: 4)).then((value) {
-      _taskManager.loadTasks(vaultDirectory,
-          taskFilter: settings.globalTaskFilter);
-      //});
+    if (vaultDirectory == null) {
+      return;
     }
+
+    // Never stack a second scan on top of a running one: concurrent loadTasks()
+    // calls race each other, and the last emitter decides what the user sees.
+    // The request is remembered and re-run once the current scan finishes.
+    if (_taskManager.status == TaskManagerStatus.loading) {
+      _reloadQueued = true;
+      return;
+    }
+
+    // Only blank the screen when there is nothing to show yet; otherwise the
+    // reload keeps the current list visible.
+    if (_tasks.isEmpty) {
+      emit(InboxTasksLoading(vaultDirectory));
+    }
+    _taskManager.loadTasks(vaultDirectory,
+        taskFilter: settings.globalTaskFilter);
   }
 
   // Only removable from today if it's not due today (when includeDueTasksInToday is enabled)
