@@ -52,5 +52,19 @@ void main() {
         isFalse,
       );
     });
+
+    test('an active answer from Play wins even before it has fully answered',
+        () {
+      expect(
+        SettingsController.resolvePremium(
+          playAnswered: false,
+          playActive: true,
+          cachedStatus: null,
+        ),
+        isTrue,
+        reason: 'debug builds unlock Premium in SubscriptionManager without a '
+            'purchase',
+      );
+    });
   });
 }

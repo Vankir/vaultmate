@@ -788,7 +788,14 @@ class SettingsController with ChangeNotifier {
     required bool playActive,
     required String? cachedStatus,
   }) {
-    if (playAnswered) return playActive;
+    // A positive answer from Play always grants Premium (this also carries the
+    // debug-build unlock in SubscriptionManager).
+    if (playActive) return true;
+    // Once Play has answered, a negative answer is final: the cache must not
+    // keep Premium alive.
+    if (playAnswered) return false;
+    // Play has not answered yet: keep the last known state so a paying user
+    // does not get a paywall flash on a cold start.
     return cachedStatus == 'active';
   }
 }
