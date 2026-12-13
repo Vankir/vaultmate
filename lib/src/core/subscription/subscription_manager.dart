@@ -145,7 +145,14 @@ class SubscriptionManager extends ChangeNotifier {
       await _loadProducts();
 
       // Restore previous purchases
-      await restorePurchases();
+      final restored = await restorePurchases();
+
+      // If Play answered and nothing is owned, say so explicitly. Leaving the
+      // status at `unknown` would let the status cached in the settings decide
+      // entitlement, which is how a cancelled subscription kept Premium.
+      if (restored) {
+        Future.delayed(_restoreGracePeriod, _demoteIfNothingOwned);
+      }
 
       _logger.i('SubscriptionManager initialized successfully');
     } catch (e) {
@@ -201,12 +208,26 @@ class SubscriptionManager extends ChangeNotifier {
     }
   }
 
-  Future<void> restorePurchases() async {
+  /// How long Play gets to deliver restored purchases before an empty answer is
+  /// taken as "nothing owned".
+  static const Duration _restoreGracePeriod = Duration(seconds: 3);
+
+  void _demoteIfNothingOwned() {
+    if (_purchases.isNotEmpty || _hasActiveSubscription) return;
+    if (_subscriptionStatus != SubscriptionStatus.unknown) return;
+    _logger.i('Play reports no owned subscription, clearing entitlement');
+    _subscriptionStatus = SubscriptionStatus.expired;
+    notifyListeners();
+  }
+
+  Future<bool> restorePurchases() async {
     try {
       await _inAppPurchase.restorePurchases();
       _logger.i('Purchases restored');
+      return true;
     } catch (e) {
       _logger.e('Failed to restore purchases: $e');
+      return false;
     }
   }
 
