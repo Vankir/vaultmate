@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:logger/logger.dart';
 import 'package:obsi/src/core/notification_manager.dart';
+import 'package:obsi/src/core/perf/perf_timing.dart';
 import 'package:obsi/src/core/storage/storage_interfaces.dart';
 import 'package:obsi/src/core/system_widget.dart';
 import 'package:obsi/src/core/tasks/task.dart';
@@ -195,6 +196,8 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
 
   void tasksChangedListener() {
     Logger().i("Tasks changed listener called");
+    PerfTiming.log('tasksChanged n=${PerfTiming.tick('tasksChanged')} '
+        'status=${_taskManager.status.name} tasks=${_taskManager.tasks.length}');
     // A reload requested while a scan was running: run it now that the scan is
     // done. Microtask, so the notification currently being delivered completes
     // first.
@@ -317,6 +320,9 @@ class InboxTasksCubit extends Cubit<InboxTasksState> {
   }
 
   void refreshTasks() {
+    PerfTiming.log('refreshTasks n=${PerfTiming.tick('refreshTasks')} '
+        'status=${_taskManager.status.name} tasks=${_tasks.length} '
+        'queued=$_reloadQueued');
     clearCollapsedTasks();
     var settings = SettingsController.getInstance();
     taskManager.dateTemplate = settings.dateTemplate;

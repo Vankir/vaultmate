@@ -138,7 +138,8 @@ class TaskManager with ChangeNotifier {
       _path = path;
 
       PerfTiming.log(
-          'loadTasks begin path=$path filter=${taskFilter.isEmpty ? '-' : 'set'}');
+          'loadTasks begin n=${PerfTiming.tick('loadTasks')} path=$path '
+          'filter=${taskFilter.isEmpty ? '-' : 'set'}');
       List<TasksFile> onlyFiles = await storage.getAllFiles(path);
       final listMs = DateTime.now().difference(startTime).inMilliseconds;
       PerfTiming.log('getAllFiles done files=${onlyFiles.length} listMs=$listMs');

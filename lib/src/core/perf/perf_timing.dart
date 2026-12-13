@@ -30,6 +30,18 @@ class PerfTiming {
 
   static Future<File?>? _fileFuture;
 
+  /// Per-run call counters, so the log can show how often an entry point was
+  /// reached (a loop, unlike a single stalled await, shows up as a rising
+  /// number in the same second).
+  static final Map<String, int> _counters = <String, int>{};
+
+  /// Increments and returns the counter for [name].
+  static int tick(String name) {
+    final next = (_counters[name] ?? 0) + 1;
+    _counters[name] = next;
+    return next;
+  }
+
   static Future<File?> _resolveFile() async {
     try {
       final dir = await getExternalStorageDirectory();
