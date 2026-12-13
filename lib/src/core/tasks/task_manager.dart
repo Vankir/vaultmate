@@ -137,8 +137,11 @@ class TaskManager with ChangeNotifier {
 
       _path = path;
 
+      PerfTiming.log(
+          'loadTasks begin path=$path filter=${taskFilter.isEmpty ? '-' : 'set'}');
       List<TasksFile> onlyFiles = await storage.getAllFiles(path);
       final listMs = DateTime.now().difference(startTime).inMilliseconds;
+      PerfTiming.log('getAllFiles done files=${onlyFiles.length} listMs=$listMs');
 
       if (onlyFiles.isEmpty) {
         Logger().i("No changes in files.");
@@ -207,7 +210,9 @@ class TaskManager with ChangeNotifier {
     String taskNotePath,
   ) async {
     // Ensure worker isolate is running
+    PerfTiming.log('isolate: starting worker');
     final worker = await TaskWorker.ensureStarted();
+    PerfTiming.log('isolate: worker ready');
 
     // Create a reply port for this request
     final replyPort = ReceivePort();
@@ -262,6 +267,7 @@ class TaskManager with ChangeNotifier {
       'forDateOnly': forDateOnly,
       'replyPort': replyPort.sendPort,
     });
+    PerfTiming.log('isolate: request sent files=${files.length}');
 
     try {
       await completer.future; // wait for done/error
