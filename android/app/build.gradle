@@ -77,9 +77,11 @@ android {
             // KV: Disable resource shrinking and minification because of the issue with ic_notification which is remmoved in this mode and application hangs on startup.
             shrinkResources false
             minifyEnabled false
-            // Use release signing only when key.properties is present (local builds) and not on CI.
-            // On CI (CI=true), the release bundle will be unsigned and later signed in the pipeline.
-            if (keystorePropertiesFile.exists() && !System.getenv('CI')) {
+            // Sign whenever a keystore is configured: locally from android/key.properties,
+            // on CI from the keystore materialised out of repository secrets. Without a
+            // keystore the bundle stays unsigned, and CI now fails on signature verification
+            // instead of attaching an unshippable artifact (issue #74).
+            if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
         }
