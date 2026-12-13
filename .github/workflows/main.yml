@@ -62,8 +62,39 @@ jobs:
     - name: Install dependencies
       run: flutter pub get
 
+    # The release bundle must be signed with the upload key, otherwise Play
+    # rejects the upload and the GitHub Release ends up with an unshippable
+    # artifact (issue #74). The keystore comes from repository secrets.
+    - name: Materialise upload keystore
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      run: |
+        if [ -z "${KEYSTORE_BASE64}" ]; then
+          echo "::error::ANDROID_KEYSTORE_BASE64 is not set, so the release bundle would be unsigned. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD to the repository secrets."
+          exit 1
+        fi
+        printf '%s' "${KEYSTORE_BASE64}" | base64 -d > android/upload-keystore.jks
+        printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+          "${GITHUB_WORKSPACE}/android/upload-keystore.jks" "${KEYSTORE_PASSWORD}" "${KEY_ALIAS}" "${KEY_PASSWORD}" \
+          > android/key.properties
+
     - name: Build Android App Bundle
       run: flutter build appbundle --release
+
+    # Never publish an unsigned bundle: it cannot be uploaded to Play and it
+    # silently masquerades as a release artifact.
+    - name: Verify the bundle is signed
+      run: |
+        set -euo pipefail
+        aab=$(ls build/app/outputs/bundle/release/*.aab | head -1)
+        if ! jarsigner -verify "${aab}" >/dev/null 2>&1; then
+          echo "::error::${aab} is not signed; refusing to publish it."
+          exit 1
+        fi
+        echo "Bundle signature verified: ${aab}"
 
     - name: Upload Android bundle
       uses: actions/upload-artifact@v4
