@@ -34,6 +34,7 @@ dependencies:
   crypto: ^3.0.6
   home_widget: ^0.8.0
   in_app_purchase: ^3.3.0
+  in_app_purchase_android: ^0.5.2
   flutter_background_service: ^5.1.0
   watcher: ^1.1.0
 dev_dependencies:
