@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:logger/logger.dart';
+import 'package:obsi/src/core/subscription/subscription_price.dart';
 
 enum SubscriptionStatus {
   unknown,
@@ -77,21 +79,40 @@ class SubscriptionManager extends ChangeNotifier {
   /// the trial.
   ///
   /// Collapse them to one entry per product, preferring the offer that starts
-  /// with a free trial. Everything the UI shows and buys goes through here.
+  /// with a free trial, and dropping entries that carry no paid phase at all
+  /// (a subscription is never free forever, so that is a malformed response —
+  /// showing it would put a `Free` card next to a full-price charge).
+  /// Everything the UI shows and buys goes through here.
   List<ProductDetails> get products => collapseOffers(_allProducts);
 
-  /// One entry per product id, preferring the offer that starts with a free
-  /// trial. Extracted from [products] so it can be tested without a live store.
+  /// One entry per product id, preferring the offer that starts with a real
+  /// free trial. Extracted from [products] so it can be tested without a live
+  /// store.
   static List<ProductDetails> collapseOffers(Iterable<ProductDetails> offers) {
     final byId = <String, ProductDetails>{};
     for (final product in offers) {
+      if (!_isSellable(product)) continue;
       final current = byId[product.id];
-      if (current == null ||
-          (!startsWithFreeTrial(current) && startsWithFreeTrial(product))) {
+      if (current == null || (!hasFreeTrial(current) && hasFreeTrial(product))) {
         byId[product.id] = product;
       }
     }
     return byId.values.toList();
+  }
+
+  /// True when Play's pricing phases describe the product well enough to put
+  /// it on the paywall. Products without phases (iOS, one-time purchases) are
+  /// always sellable — we have nothing else to judge them by.
+  static bool _isSellable(ProductDetails product) =>
+      subscriptionPriceFor(product).sellable;
+
+  /// True when the offer starts with a free phase **and** continues with a
+  /// paid one, i.e. the user gets a trial and then pays a known price.
+  static bool hasFreeTrial(ProductDetails product) {
+    final price = subscriptionPriceFor(product);
+    if (price.trialLine != null) return true;
+    // Platforms without pricing phases: keep the legacy check.
+    return product is! GooglePlayProductDetails && startsWithFreeTrial(product);
   }
 
   /// True when the offer's first pricing phase costs nothing, i.e. the user

@@ -3,6 +3,7 @@ import 'package:obsi/src/core/subscription/premium_features.dart';
 import 'package:obsi/src/core/subscription/subscription_manager.dart';
 import 'package:obsi/src/screens/settings/settings_controller.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:obsi/src/core/subscription/subscription_price.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   final SettingsController settingsController;
@@ -255,6 +256,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
   }
 
+  /// Price to show on the card: the recurring charge from Play's pricing
+  /// phases, plus a trial line when the offer starts free. See
+  /// [subscriptionPriceFor] — `product.price` would be the first phase, which
+  /// reads `Free` for a trial offer.
+  SubscriptionPrice _pricing(ProductDetails product) =>
+      subscriptionPriceFor(product);
+
   Widget _buildProductCard(ProductDetails product) {
     final isYearly = product.id == SubscriptionManager.yearlySubscriptionId;
     final isLifetime = product.id == SubscriptionManager.lifetimeSubscriptionId;
@@ -319,7 +327,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      product.price,
+                      _pricing(product).price,
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -333,6 +341,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   product.description,
                   style: TextStyle(color: Colors.grey[600]),
                 ),
+                if (_pricing(product).trialLine != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _pricing(product).trialLine!,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.blue.shade700,
+                    ),
+                  ),
+                ],
                 if (isLifetime) ...[
                   const SizedBox(height: 8),
                   Container(
